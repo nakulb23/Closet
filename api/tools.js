@@ -2,6 +2,7 @@
 // GET /api/tools?op=items | shopify | product | og | setphoto
 import sharp from 'sharp';
 import { loadState, mutate, savePhoto, send } from '../lib/store.js';
+import { get, head } from '@vercel/blob';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
 function safeUrl(u) {
@@ -37,6 +38,7 @@ export async function normalize(buf, { flip = false } = {}) {
 export default async function handler(req, res) {
   try {
     const q = new URL(req.url, 'http://x').searchParams; const op = q.get('op');
+    if (op === 'etag') { const g = await get('data/closet.json', { access: 'private', useCache: false }); let h = null, he = null; try { h = await head('data/closet.json'); } catch (e) { he = String(e.message); } return send(res, 200, { get: g?.blob?.etag, getKeys: Object.keys(g?.blob || {}), head: h?.etag, headErr: he, hdr: g?.headers?.get?.('etag') }); }
     if (op === 'items') {
       const { state } = await loadState();
       return send(res, 200, { count: state.items.length, items: state.items.map(i => [i.id, i.brand, i.name, i.color, i.kind, i.photo ? 'photo' : '-'].join(' | ')) });
