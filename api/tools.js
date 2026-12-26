@@ -43,6 +43,11 @@ export default async function handler(req, res) {
       const { state } = await loadState();
       return send(res, 200, { count: state.items.length, items: state.items.map(i => [i.id, i.brand, i.name, i.color, i.kind, i.photo ? 'photo' : '-'].join(' | ')) });
     }
+    if (op === 'ddg') {
+      const html = await getText('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q.get('q')));
+      const out = [...html.matchAll(/class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)].slice(0, 8).map(m => { let u = m[1].replace(/&amp;/g, '&'); const k = /uddg=([^&]+)/.exec(u); if (k) u = decodeURIComponent(k[1]); return [m[2].replace(/<[^>]+>/g, '').slice(0, 70), u]; });
+      return send(res, 200, { results: out });
+    }
     if (op === 'shopify') {
       const store = q.get('store'); const j = JSON.parse(await getText(`https://${store}/search/suggest.json?q=${encodeURIComponent(q.get('q'))}&resources[type]=product&resources[limit]=8`));
       const ps = j?.resources?.results?.products || [];
