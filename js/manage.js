@@ -140,6 +140,7 @@ function importSheet() {
   $('#ok', body).onclick = () => {
     let j; try { j = JSON.parse($('#ij', body).value); } catch { return toast('That is not valid JSON.', true); }
     const items = Array.isArray(j) ? j : j.items || j.state?.items; if (!Array.isArray(items) || !items.length) return toast('No pieces found in that text.', true);
+    if (items.some(i => i && i.photoUrl)) return bulkPhotos(items.filter(i => i && i.photoUrl), body);
     const have = new Set(app.state.items.map(i => (i.brand + '|' + i.name + '|' + i.color + '|' + i.size + '|' + (i.date || '')).toLowerCase()));
     const fresh = items.filter(i => i && i.name && !have.has(((i.brand || '') + '|' + i.name + '|' + (i.color || '') + '|' + (i.size || '') + '|' + (i.date || '')).toLowerCase())).map(({ id, ...rest }) => ({ ...rest, source: rest.source || 'import' }));
     if (!fresh.length) return toast('Those pieces are already in your closet.');
@@ -200,4 +201,25 @@ function form(view, ui) {
       leave(); commit(op, editing ? 'Changes saved' : 'Added to your closet');
     }
   };
+}
+
+// Bulk photos: [{"match":"Tierra Crewneck","color":"Midnight","photoUrl":"https://...","flip":false,"page":"https://..."}]
+async function bulkPhotos(rows, body) {
+  const norm = (x) => String(x || '').toLowerCase();
+  const out = $('#ok', body); out.disabled = true;
+  const log = document.createElement('div'); log.className = 'small'; log.style.marginTop = '12px'; body.appendChild(log);
+  let done = 0; const fails = [];
+  for (const r of rows) {
+    const hits = app.state.items.filter(i => norm(i.name).includes(norm(r.match)) && (!r.color || norm(i.color) === norm(r.color)) && (!r.brand || norm(i.brand) === norm(r.brand)));
+    if (!hits.length) { fails.push(`${r.match}: no matching piece`); continue; }
+    out.textContent = `Photo ${done + fails.length + 1} of ${rows.length}…`;
+    try {
+      const ph = await photoFromUrl(r.photoUrl, { flip: !!r.flip });
+      const patch = { photo: ph.path, storePhoto: ph.raw, photoKind: r.kind || 'store' }; if (r.page) patch.url = r.page;
+      await commit(hits.map(h => ({ op: 'item.update', id: h.id, patch })));
+      done++;
+    } catch (e) { fails.push(`${r.match}: ${e.message}`); }
+    log.innerHTML = `<b>${done} added</b>${fails.length ? `<br>${fails.map(esc).join('<br>')}` : ''}`;
+  }
+  out.textContent = 'Done'; toast(`${done} photo${done === 1 ? '' : 's'} added${fails.length ? `, ${fails.length} failed` : ''}`, !!fails.length);
 }
